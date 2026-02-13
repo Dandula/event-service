@@ -1,0 +1,42 @@
+# Binaries for programs and plugins
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Test binary, built with `go test -c`
+*.test
+
+# Output of the go coverage tool
+*.out
+
+# Folders
+_obj
+_test
+vendor
+build
+dist
+tmp
+
+# Architecture specific extensions/prefixes
+*.[568vq]
+[568vq].out
+*.cgo1.go
+*.cgo2.go
+_cgo_defun.c
+_cgo_gotypes.go
+_cgo_export.*
+
+# Environment variables
+*.env
+
+# IDE-specific files (e.g., VS Code, GoLand)
+.idea/
+.vscode/
+*.iml
+
+# OS specific files
+.DS_Store
+.AppleDouble
+.LSOverride

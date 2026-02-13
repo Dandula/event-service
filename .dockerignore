@@ -1,0 +1,57 @@
+# VCS
+.git
+.gitignore
+
+# JetBrains / GoLand
+.idea
+*.iml
+
+# macOS / common OS junk
+.DS_Store
+.AppleDouble
+.LSOverride
+.Spotlight-V100
+.Trashes
+
+# Go build outputs
+**/*.exe
+**/*.dll
+**/*.so
+**/*.dylib
+**/*.test
+**/*.out
+bin/
+dist/
+out/
+build/
+target/
+
+# Coverage / profiles
+coverage/
+*.cover
+*.cov
+*.prof
+*.pprof
+
+# Logs & temp
+*.log
+tmp/
+temp/
+*.tmp
+
+# Local configs / env files (do not put in the image)
+.env
+.env.*
+!.env.example
+
+# Docker files are not usually copied to the image
+docker-compose*.yml
+compose*.yaml
+**/Dockerfile*
+
+# Docs / misc
+*.md
+docs/
+
+# Optional
+# vendor/
