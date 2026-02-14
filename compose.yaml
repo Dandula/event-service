@@ -8,7 +8,12 @@ services:
     volumes:
       - ./:/app
     working_dir: /app
-    command: [ "go", "run", "cmd/app/main.go" ]
+    command: >
+      sh -c 'migrate -path migrations -database "${DB_URL}" up
+      && go run ./cmd/app/main.go'
+    depends_on:
+      db:
+        condition: service_healthy
     healthcheck:
       test: [ "CMD", "curl", "-f", "http://localhost:${APP_PORT:-8080}/health" ]
       interval: 10s

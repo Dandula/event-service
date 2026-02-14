@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"event-service/internal/config"
+	"event-service/internal/db"
 	"log"
 	"net/http"
 	"os"
@@ -20,6 +22,14 @@ func init() {
 }
 
 func main() {
+	appConfig := config.Load()
+
+	pool, err := db.NewPool(appConfig)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer pool.Close()
+
 	r := gin.New()
 
 	r.GET("/health", func(c *gin.Context) {
