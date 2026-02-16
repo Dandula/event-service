@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"event-service/internal/app"
 	"event-service/internal/config"
 	"event-service/internal/db"
 	"log"
@@ -11,7 +12,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"github.com/joho/godotenv"
 )
 
@@ -22,27 +22,18 @@ func init() {
 }
 
 func main() {
-	appConfig := config.Load()
+	cfg := config.Load()
 
-	pool, err := db.NewPool(appConfig)
+	pool, err := db.NewPool(cfg)
 	if err != nil {
 		log.Fatal(err)
 	}
 	defer pool.Close()
 
-	r := gin.New()
-
-	r.GET("/health", func(c *gin.Context) {
-		c.JSON(http.StatusOK, gin.H{"status": "ok"})
-	})
-
-	srv := &http.Server{
-		Addr:    ":" + os.Getenv("APP_PORT"),
-		Handler: r,
-	}
+	application := app.New(pool, ":"+os.Getenv("APP_PORT"))
 
 	go func() {
-		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		if err := application.Run(); err != nil && err != http.ErrServerClosed {
 			log.Fatal(err)
 		}
 	}()
@@ -54,5 +45,5 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	_ = srv.Shutdown(ctx)
+	_ = application.Shutdown(ctx)
 }

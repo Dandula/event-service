@@ -8,17 +8,25 @@ A service for ingesting and processing user activity events (login, purchase, pa
 - **Gin** — HTTP framework
 - **PostgreSQL 18** — event storage
 - **pgx/v5** — PostgreSQL driver
+- **golang-migrate** — database migrations
 - **Docker Compose** — local environment
 
 ## Project Structure
 
 ```
-cmd/app/main.go           — entrypoint
-internal/config/          — configuration loading from environment variables
-internal/domain/          — domain models (Event)
-pkg/logger/               — slog wrapper
-docker/app/Dockerfile     — application Dockerfile
-compose.yaml              — Docker Compose (app + db)
+cmd/app/main.go                    — entrypoint
+internal/app/                      — application wiring (DI)
+internal/config/                   — configuration loading from environment variables
+internal/domain/                   — domain models (Event)
+internal/service/                  — business logic + repository interface
+internal/repository/postgres/      — PostgreSQL repository implementation
+internal/transport/http/           — HTTP handlers, DTOs, middleware
+internal/db/                       — database connection and migration runner
+pkg/logger/                        — slog wrapper
+docs/swagger.yaml                  — OpenAPI 3.0 documentation
+docker/app/Dockerfile              — application Dockerfile
+compose.yaml                       — Docker Compose (app + db)
+migrations/                        — SQL migration files
 ```
 
 ## Requirements
@@ -107,6 +115,44 @@ go run cmd/app/main.go
 
 ## API
 
-| Method | Path      | Description           |
-|--------|-----------|-----------------------|
-| GET    | `/health` | Health-check endpoint |
+| Method | Path               | Description            |
+|--------|--------------------|------------------------|
+| GET    | `/health`          | Health check           |
+| POST   | `/events`          | Create event           |
+| GET    | `/events?user_id=` | List events by user    |
+| GET    | `/events/:id`      | Get event by ID        |
+
+Full API documentation available in [`docs/swagger.yaml`](docs/swagger.yaml) (OpenAPI 3.0).
+
+### Create Event
+
+```bash
+curl -X POST http://localhost:8080/events \
+  -H "Content-Type: application/json" \
+  -d '{"user_id": "550e8400-e29b-41d4-a716-446655440000", "type": "purchase", "payload": {"order_id": "12345", "amount": 99.99}}'
+```
+
+Response (`201 Created`):
+
+```json
+{
+  "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "user_id": "550e8400-e29b-41d4-a716-446655440000",
+  "type": "purchase",
+  "payload": {"order_id": "12345", "amount": 99.99},
+  "status": "new",
+  "created_at": "2026-02-16T12:00:00Z"
+}
+```
+
+### Get Event by ID
+
+```bash
+curl http://localhost:8080/events/7c9e6679-7425-40de-944b-e07fc1f90ae7
+```
+
+### List Events by User
+
+```bash
+curl http://localhost:8080/events?user_id=550e8400-e29b-41d4-a716-446655440000
+```

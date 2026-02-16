@@ -3,22 +3,21 @@ package postgres
 import (
 	"context"
 	"event-service/internal/domain"
-	"event-service/internal/repository"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-type eventRepository struct {
+type EventRepository struct {
 	pool *pgxpool.Pool
 }
 
-func NewEventRepository(pool *pgxpool.Pool) repository.EventRepository {
-	return &eventRepository{pool: pool}
+func NewEventRepository(pool *pgxpool.Pool) *EventRepository {
+	return &EventRepository{pool: pool}
 }
 
-func (r *eventRepository) Create(ctx context.Context, event *domain.Event) error {
+func (r *EventRepository) Create(ctx context.Context, event *domain.Event) error {
 	query := `INSERT INTO events (id, user_id, type, payload, status, created_at, processed_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7)`
 
@@ -34,7 +33,7 @@ func (r *eventRepository) Create(ctx context.Context, event *domain.Event) error
 	return err
 }
 
-func (r *eventRepository) CreateBatch(ctx context.Context, events []*domain.Event) error {
+func (r *EventRepository) CreateBatch(ctx context.Context, events []*domain.Event) error {
 	batch := &pgx.Batch{}
 	query := `INSERT INTO events (id, user_id, type, payload, status, created_at, processed_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7)`
@@ -62,7 +61,7 @@ func (r *eventRepository) CreateBatch(ctx context.Context, events []*domain.Even
 	return nil
 }
 
-func (r *eventRepository) GetByID(ctx context.Context, id string) (*domain.Event, error) {
+func (r *EventRepository) GetByID(ctx context.Context, id string) (*domain.Event, error) {
 	query := `SELECT id, user_id, type, payload, status, created_at, processed_at
 		FROM events WHERE id = $1`
 
@@ -79,7 +78,7 @@ func (r *eventRepository) GetByID(ctx context.Context, id string) (*domain.Event
 	return &e, nil
 }
 
-func (r *eventRepository) GetByUserID(ctx context.Context, userID string) ([]*domain.Event, error) {
+func (r *EventRepository) GetByUserID(ctx context.Context, userID string) ([]*domain.Event, error) {
 	query := `SELECT id, user_id, type, payload, status, created_at, processed_at
 		FROM events WHERE user_id = $1 ORDER BY created_at DESC`
 
@@ -102,7 +101,7 @@ func (r *eventRepository) GetByUserID(ctx context.Context, userID string) ([]*do
 	return events, rows.Err()
 }
 
-func (r *eventRepository) UpdateStatus(ctx context.Context, id string, status domain.EventStatus) error {
+func (r *EventRepository) UpdateStatus(ctx context.Context, id string, status domain.EventStatus) error {
 	query := `UPDATE events SET status = $1, processed_at = $2 WHERE id = $3`
 
 	var processedAt *time.Time
@@ -115,7 +114,7 @@ func (r *eventRepository) UpdateStatus(ctx context.Context, id string, status do
 	return err
 }
 
-func (r *eventRepository) Delete(ctx context.Context, id string) error {
+func (r *EventRepository) Delete(ctx context.Context, id string) error {
 	query := `DELETE FROM events WHERE id = $1`
 	_, err := r.pool.Exec(ctx, query, id)
 	return err

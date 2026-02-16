@@ -1,0 +1,213 @@
+openapi: 3.0.3
+info:
+  title: Event Service API
+  description: Go microservice for event ingestion
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:{port}
+    description: Local development server
+    variables:
+      port:
+        default: "8080"
+        description: Application port (APP_PORT env variable)
+
+paths:
+  /health:
+    get:
+      tags:
+        - Health
+      summary: Health check
+      description: Returns the health status of the service
+      operationId: healthCheck
+      responses:
+        "200":
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+
+  /events:
+    post:
+      tags:
+        - Events
+      summary: Create event
+      description: Creates a new event with status "new"
+      operationId: createEvent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateEventRequest"
+      responses:
+        "201":
+          description: Event created successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventResponse"
+        "400":
+          description: Invalid request body
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    get:
+      tags:
+        - Events
+      summary: List events by user
+      description: Returns all events for the specified user
+      operationId: getEventsByUser
+      parameters:
+        - name: user_id
+          in: query
+          required: true
+          description: User ID to filter events
+          schema:
+            type: string
+            format: uuid
+            example: "550e8400-e29b-41d4-a716-446655440000"
+      responses:
+        "200":
+          description: List of events
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/EventResponse"
+        "400":
+          description: Missing user_id query parameter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /events/{id}:
+    get:
+      tags:
+        - Events
+      summary: Get event by ID
+      description: Returns a single event by its ID
+      operationId: getEventById
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Event ID
+          schema:
+            type: string
+            format: uuid
+            example: "550e8400-e29b-41d4-a716-446655440000"
+      responses:
+        "200":
+          description: Event found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventResponse"
+        "404":
+          description: Event not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+components:
+  schemas:
+    CreateEventRequest:
+      type: object
+      required:
+        - user_id
+        - type
+        - payload
+      properties:
+        user_id:
+          type: string
+          description: ID of the user who triggered the event
+          example: "550e8400-e29b-41d4-a716-446655440000"
+        type:
+          type: string
+          description: Event type identifier
+          example: "purchase"
+        payload:
+          type: object
+          description: Arbitrary JSON payload of the event
+          example:
+            order_id: "12345"
+            amount: 99.99
+
+    EventResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Unique event ID
+          example: "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+        user_id:
+          type: string
+          description: ID of the user who triggered the event
+          example: "550e8400-e29b-41d4-a716-446655440000"
+        type:
+          type: string
+          description: Event type identifier
+          example: "purchase"
+        payload:
+          type: object
+          description: Arbitrary JSON payload of the event
+          example:
+            order_id: "12345"
+            amount: 99.99
+        status:
+          type: string
+          enum:
+            - new
+            - processing
+            - done
+          description: Current processing status of the event
+          example: "new"
+        created_at:
+          type: string
+          format: date-time
+          description: Timestamp when the event was created
+          example: "2026-02-16T12:00:00Z"
+        processed_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: Timestamp when the event was processed (null if not yet processed)
+          example: null
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+          description: Error message
+          example: "failed to create event"
