@@ -24,16 +24,16 @@ func init() {
 func main() {
 	cfg := config.Load()
 
-	pool, err := db.NewPool(cfg)
+	dbPool, err := db.NewPool(cfg)
 	if err != nil {
 		log.Fatal(err)
 	}
-	defer pool.Close()
+	defer dbPool.Close()
 
-	application := app.New(pool, ":"+os.Getenv("APP_PORT"))
+	application := app.New(cfg, ":"+os.Getenv("APP_PORT"), dbPool)
 
 	go func() {
-		if err := application.Run(); err != nil && err != http.ErrServerClosed {
+		if err := application.Run(context.Background()); err != nil && err != http.ErrServerClosed {
 			log.Fatal(err)
 		}
 	}()

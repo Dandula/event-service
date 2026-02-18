@@ -13,9 +13,9 @@ func NewHealthHandler() *HealthHandler {
 }
 
 func (h *HealthHandler) Register(r *gin.Engine) {
-	r.GET("/health", h.Health)
+	r.GET("/health", h.health)
 }
 
-func (h *HealthHandler) Health(c *gin.Context) {
+func (h *HealthHandler) health(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"status": "ok"})
 }

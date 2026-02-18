@@ -1,5 +1,5 @@
 CREATE TABLE events (
-    id UUID NOT NULL,
+    id UUID PRIMARY KEY,
     user_id UUID NOT NULL,
     type TEXT NOT NULL,
     payload JSONB NOT NULL,

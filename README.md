@@ -18,7 +18,7 @@ cmd/app/main.go                    — entrypoint
 internal/app/                      — application wiring (DI)
 internal/config/                   — configuration loading from environment variables
 internal/domain/                   — domain models (Event)
-internal/service/                  — business logic + repository interface
+internal/service/                  — business logic, repository interface, worker pool
 internal/repository/postgres/      — PostgreSQL repository implementation
 internal/transport/http/           — HTTP handlers, DTOs, middleware
 internal/db/                       — database connection and migration runner
@@ -45,6 +45,7 @@ migrations/                        — SQL migration files
 APP_PORT=8080
 GIN_MODE=debug
 DB_URL=postgres://app:secret@db:5432/app?sslmode=disable
+WORKERS_NUMBER=3
 
 # docker
 POSTGRES_DB=app
@@ -107,6 +108,7 @@ go run cmd/app/main.go
 | `APP_PORT`               | HTTP server port                  | `8080`   |
 | `GIN_MODE`               | Gin mode (`debug` / `release`)    | `debug`  |
 | `DB_URL`                 | PostgreSQL connection DSN         | —        |
+| `WORKERS_NUMBER`         | Background worker pool size       | `3`      |
 | `POSTGRES_DB`            | Database name (Docker)            | `app`    |
 | `POSTGRES_USER`          | Database user (Docker)            | `app`    |
 | `POSTGRES_PASSWORD`      | Database password (Docker)        | `secret` |
@@ -121,6 +123,7 @@ go run cmd/app/main.go
 | POST   | `/events`          | Create event           |
 | GET    | `/events?user_id=` | List events by user    |
 | GET    | `/events/:id`      | Get event by ID        |
+| POST   | `/events/:id/process` | Enqueue event for processing |
 
 Full API documentation available in [`docs/swagger.yaml`](docs/swagger.yaml) (OpenAPI 3.0).
 
@@ -156,3 +159,23 @@ curl http://localhost:8080/events/7c9e6679-7425-40de-944b-e07fc1f90ae7
 ```bash
 curl http://localhost:8080/events?user_id=550e8400-e29b-41d4-a716-446655440000
 ```
+
+### Process Event
+
+Enqueues an event for background processing. The event status changes to `processing`, and a worker picks it up asynchronously.
+
+```bash
+curl -X POST http://localhost:8080/events/7c9e6679-7425-40de-944b-e07fc1f90ae7/process
+```
+
+Response (`202 Accepted`):
+
+```json
+{
+  "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "user_id": "550e8400-e29b-41d4-a716-446655440000",
+  "type": "purchase",
+  "payload": {"order_id": "12345", "amount": 99.99},
+  "status": "processing",
+  "created_at": "2026-02-16T12:00:00Z"
+}

@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Event Service API
-  description: Go microservice for event ingestion
+  description: Go microservice for event ingestion and background processing
   version: 1.0.0
 
 servers:
@@ -97,6 +97,42 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
           description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /events/{id}/process:
+    post:
+      tags:
+        - Events
+      summary: Process event
+      description: Enqueues the event for background processing. Sets status to "processing" and a worker will pick it up asynchronously.
+      operationId: processEvent
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Event ID
+          schema:
+            type: string
+            format: uuid
+            example: "550e8400-e29b-41d4-a716-446655440000"
+      responses:
+        "202":
+          description: Event accepted for processing
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventResponse"
+        "404":
+          description: Event not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error (e.g. job queue is full)
           content:
             application/json:
               schema:

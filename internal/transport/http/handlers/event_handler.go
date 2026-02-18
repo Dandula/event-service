@@ -15,6 +15,7 @@ type EventService interface {
 	Create(ctx context.Context, event *domain.Event) error
 	GetByID(ctx context.Context, id string) (*domain.Event, error)
 	GetByUserID(ctx context.Context, userID string) ([]*domain.Event, error)
+	Process(ctx context.Context, id string) (*domain.Event, error)
 }
 
 type EventHandler struct {
@@ -26,12 +27,13 @@ func NewEventHandler(eventService EventService) *EventHandler {
 }
 
 func (h *EventHandler) Register(r *gin.Engine) {
-	r.POST("/events", h.CreateEvent)
-	r.GET("/events", h.GetEvents)
-	r.GET("/events/:id", h.GetEvent)
+	r.POST("/events", h.createEvent)
+	r.GET("/events", h.getEvents)
+	r.GET("/events/:id", h.getEvent)
+	r.POST("/events/:id/process", h.process)
 }
 
-func (h *EventHandler) CreateEvent(c *gin.Context) {
+func (h *EventHandler) createEvent(c *gin.Context) {
 	var req dto.CreateEventRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -47,7 +49,7 @@ func (h *EventHandler) CreateEvent(c *gin.Context) {
 	c.JSON(http.StatusCreated, toEventResponse(event))
 }
 
-func (h *EventHandler) GetEvents(c *gin.Context) {
+func (h *EventHandler) getEvents(c *gin.Context) {
 	userID := c.Query("user_id")
 	if userID == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "user_id query parameter is required"})
@@ -63,7 +65,7 @@ func (h *EventHandler) GetEvents(c *gin.Context) {
 	c.JSON(http.StatusOK, toEventListResponse(events))
 }
 
-func (h *EventHandler) GetEvent(c *gin.Context) {
+func (h *EventHandler) getEvent(c *gin.Context) {
 	id := c.Param("id")
 
 	event, err := h.eventService.GetByID(c.Request.Context(), id)
@@ -77,6 +79,22 @@ func (h *EventHandler) GetEvent(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, toEventResponse(event))
+}
+
+func (h *EventHandler) process(c *gin.Context) {
+	id := c.Param("id")
+
+	event, err := h.eventService.Process(c.Request.Context(), id)
+	if event == nil && err == nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "event not found"})
+		return
+	}
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to process event"})
+		return
+	}
+
+	c.JSON(http.StatusAccepted, toEventResponse(event))
 }
 
 func toDomain(r *dto.CreateEventRequest) *domain.Event {

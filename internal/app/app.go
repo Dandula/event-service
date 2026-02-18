@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"event-service/internal/config"
 	"event-service/internal/repository/postgres"
 	"event-service/internal/service"
 	transporthttp "event-service/internal/transport/http"
@@ -13,15 +14,19 @@ import (
 )
 
 type App struct {
-	server *http.Server
+	server     *http.Server
+	workerPool *service.WorkerPool
 }
 
-func New(pool *pgxpool.Pool, addr string) *App {
+func New(config config.Config, addr string, dbPool *pgxpool.Pool) *App {
 	// repos
-	eventRepo := postgres.NewEventRepository(pool)
+	eventRepo := postgres.NewEventRepository(dbPool)
+
+	// workers
+	workerPool := service.NewWorkerPool(eventRepo, config.WorkersNumber)
 
 	// services
-	eventService := service.NewEventService(eventRepo)
+	eventService := service.NewEventService(eventRepo, workerPool)
 
 	// handlers
 	healthHandler := handlers.NewHealthHandler()
@@ -39,13 +44,16 @@ func New(pool *pgxpool.Pool, addr string) *App {
 			Addr:    addr,
 			Handler: router,
 		},
+		workerPool: workerPool,
 	}
 }
 
-func (a *App) Run() error {
+func (a *App) Run(ctx context.Context) error {
+	a.workerPool.Start(ctx)
 	return a.server.ListenAndServe()
 }
 
 func (a *App) Shutdown(ctx context.Context) error {
+	a.workerPool.Stop()
 	return a.server.Shutdown(ctx)
 }
