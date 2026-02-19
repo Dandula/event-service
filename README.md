@@ -46,6 +46,7 @@ APP_PORT=8080
 GIN_MODE=debug
 DB_URL=postgres://app:secret@db:5432/app?sslmode=disable
 WORKERS_NUMBER=3
+REQUEST_TIMEOUT_S=30
 
 # docker
 POSTGRES_DB=app
@@ -109,6 +110,7 @@ go run cmd/app/main.go
 | `GIN_MODE`               | Gin mode (`debug` / `release`)    | `debug`  |
 | `DB_URL`                 | PostgreSQL connection DSN         | —        |
 | `WORKERS_NUMBER`         | Background worker pool size       | `3`      |
+| `REQUEST_TIMEOUT_S`      | Per-request context timeout (sec) | `30`     |
 | `POSTGRES_DB`            | Database name (Docker)            | `app`    |
 | `POSTGRES_USER`          | Database user (Docker)            | `app`    |
 | `POSTGRES_PASSWORD`      | Database password (Docker)        | `secret` |
@@ -117,12 +119,12 @@ go run cmd/app/main.go
 
 ## API
 
-| Method | Path               | Description            |
-|--------|--------------------|------------------------|
-| GET    | `/health`          | Health check           |
-| POST   | `/events`          | Create event           |
-| GET    | `/events?user_id=` | List events by user    |
-| GET    | `/events/:id`      | Get event by ID        |
+| Method | Path                  | Description                  |
+|--------|-----------------------|------------------------------|
+| GET    | `/health`             | Health check                 |
+| POST   | `/events`             | Create event                 |
+| GET    | `/events?user_id=`    | List events by user          |
+| GET    | `/events/:id`         | Get event by ID              |
 | POST   | `/events/:id/process` | Enqueue event for processing |
 
 Full API documentation available in [`docs/swagger.yaml`](docs/swagger.yaml) (OpenAPI 3.0).
@@ -179,3 +181,4 @@ Response (`202 Accepted`):
   "status": "processing",
   "created_at": "2026-02-16T12:00:00Z"
 }
+```

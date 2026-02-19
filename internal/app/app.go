@@ -7,6 +7,7 @@ import (
 	"event-service/internal/service"
 	transporthttp "event-service/internal/transport/http"
 	"event-service/internal/transport/http/handlers"
+	"event-service/pkg/logger"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -19,6 +20,9 @@ type App struct {
 }
 
 func New(config config.Config, addr string, dbPool *pgxpool.Pool) *App {
+	// logger
+	log := logger.New()
+
 	// repos
 	eventRepo := postgres.NewEventRepository(dbPool)
 
@@ -34,7 +38,7 @@ func New(config config.Config, addr string, dbPool *pgxpool.Pool) *App {
 
 	// router
 	router := gin.New()
-	router.Use(transporthttp.CommonMiddleware()...)
+	router.Use(transporthttp.CommonMiddleware(log, config.RequestTimeout)...)
 
 	healthHandler.Register(router)
 	eventHandler.Register(router)
