@@ -5,7 +5,7 @@ import (
 	"event-service/internal/app"
 	"event-service/internal/config"
 	"event-service/internal/db"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -17,7 +17,7 @@ import (
 
 func init() {
 	if err := godotenv.Load(); err != nil {
-		log.Println("No .env file found")
+		slog.Warn("no .env file found, using environment variables")
 	}
 }
 
@@ -26,7 +26,8 @@ func main() {
 
 	dbPool, err := db.NewPool(cfg)
 	if err != nil {
-		log.Fatal(err)
+		slog.Error("failed to connect to database", "error", err)
+		os.Exit(1)
 	}
 	defer dbPool.Close()
 
@@ -34,7 +35,8 @@ func main() {
 
 	go func() {
 		if err := application.Run(context.Background()); err != nil && err != http.ErrServerClosed {
-			log.Fatal(err)
+			slog.Error("HTTP server error", "error", err)
+			os.Exit(1)
 		}
 	}()
 
@@ -42,8 +44,12 @@ func main() {
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 	<-quit
 
+	slog.Info("received shutdown signal")
+
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	_ = application.Shutdown(ctx)
+	if err := application.Shutdown(ctx); err != nil {
+		slog.Error("graceful shutdown failed", "error", err)
+	}
 }

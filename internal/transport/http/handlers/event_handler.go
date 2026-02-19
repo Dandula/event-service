@@ -4,6 +4,7 @@ import (
 	"context"
 	"event-service/internal/domain"
 	"event-service/internal/transport/http/dto"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -20,13 +21,14 @@ type EventService interface {
 
 type EventHandler struct {
 	eventService EventService
+	log          *slog.Logger
 }
 
-func NewEventHandler(eventService EventService) *EventHandler {
-	return &EventHandler{eventService: eventService}
+func NewEventHandler(eventService EventService, log *slog.Logger) *EventHandler {
+	return &EventHandler{eventService: eventService, log: log}
 }
 
-func (h *EventHandler) Register(r *gin.Engine) {
+func (h *EventHandler) Register(r gin.IRouter) {
 	r.POST("/events", h.createEvent)
 	r.GET("/events", h.getEvents)
 	r.GET("/events/:id", h.getEvent)
@@ -42,6 +44,7 @@ func (h *EventHandler) createEvent(c *gin.Context) {
 
 	event := toDomain(&req)
 	if err := h.eventService.Create(c.Request.Context(), event); err != nil {
+		h.log.Error("failed to create event", "error", err, "request_id", c.GetString("request_id"))
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create event"})
 		return
 	}
@@ -58,6 +61,7 @@ func (h *EventHandler) getEvents(c *gin.Context) {
 
 	events, err := h.eventService.GetByUserID(c.Request.Context(), userID)
 	if err != nil {
+		h.log.Error("failed to get events", "error", err, "user_id", userID, "request_id", c.GetString("request_id"))
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get events"})
 		return
 	}
@@ -70,6 +74,7 @@ func (h *EventHandler) getEvent(c *gin.Context) {
 
 	event, err := h.eventService.GetByID(c.Request.Context(), id)
 	if err != nil {
+		h.log.Error("failed to get event", "error", err, "event_id", id, "request_id", c.GetString("request_id"))
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get event"})
 		return
 	}
@@ -90,6 +95,7 @@ func (h *EventHandler) process(c *gin.Context) {
 		return
 	}
 	if err != nil {
+		h.log.Error("failed to process event", "error", err, "event_id", id, "request_id", c.GetString("request_id"))
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to process event"})
 		return
 	}

@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"event-service/internal/domain"
+	"log/slog"
 )
 
 type EventRepository interface {
@@ -21,10 +22,11 @@ type JobQueue interface {
 type EventService struct {
 	repo  EventRepository
 	queue JobQueue
+	log   *slog.Logger
 }
 
-func NewEventService(repo EventRepository, queue JobQueue) *EventService {
-	return &EventService{repo: repo, queue: queue}
+func NewEventService(repo EventRepository, queue JobQueue, log *slog.Logger) *EventService {
+	return &EventService{repo: repo, queue: queue, log: log}
 }
 
 func (s *EventService) Create(ctx context.Context, event *domain.Event) error {
@@ -46,11 +48,15 @@ func (s *EventService) Process(ctx context.Context, id string) (*domain.Event, e
 	}
 
 	if err = s.repo.UpdateStatus(ctx, id, domain.StatusProcessing); err != nil {
+		s.log.Error("failed to update event status to processing", "event_id", id, "error", err)
 		return event, err
 	}
 
 	if err = s.queue.Enqueue(ctx, id); err != nil {
-		_ = s.repo.UpdateStatus(ctx, id, domain.StatusNew)
+		s.log.Warn("failed to enqueue event, rolling back status", "event_id", id, "error", err)
+		if rbErr := s.repo.UpdateStatus(ctx, id, domain.StatusNew); rbErr != nil {
+			s.log.Error("failed to rollback event status", "event_id", id, "error", rbErr)
+		}
 		return event, err
 	}
 

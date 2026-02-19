@@ -12,7 +12,7 @@ func NewHealthHandler() *HealthHandler {
 	return &HealthHandler{}
 }
 
-func (h *HealthHandler) Register(r *gin.Engine) {
+func (h *HealthHandler) Register(r gin.IRouter) {
 	r.GET("/health", h.health)
 }
 

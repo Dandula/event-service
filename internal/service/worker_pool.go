@@ -18,15 +18,17 @@ const (
 
 type WorkerPool struct {
 	repo       EventRepository
+	log        *slog.Logger
 	jobs       chan string
 	numWorkers int
 	wg         sync.WaitGroup
 	cancel     context.CancelFunc
 }
 
-func NewWorkerPool(repo EventRepository, numWorkers int) *WorkerPool {
+func NewWorkerPool(repo EventRepository, numWorkers int, log *slog.Logger) *WorkerPool {
 	return &WorkerPool{
 		repo:       repo,
+		log:        log,
 		jobs:       make(chan string, jobsBufferSize),
 		numWorkers: numWorkers,
 	}
@@ -40,13 +42,13 @@ func (p *WorkerPool) Start(ctx context.Context) {
 		go p.worker(ctx, i)
 	}
 
-	slog.Info("worker pool started", "workers", p.numWorkers)
+	p.log.Info("worker pool started", "workers", p.numWorkers)
 }
 
 func (p *WorkerPool) Stop() {
 	p.cancel()
 	p.wg.Wait()
-	slog.Info("worker pool stopped")
+	p.log.Info("worker pool stopped")
 }
 
 func (p *WorkerPool) Enqueue(ctx context.Context, eventID string) error {
@@ -61,12 +63,12 @@ func (p *WorkerPool) Enqueue(ctx context.Context, eventID string) error {
 func (p *WorkerPool) worker(ctx context.Context, id int) {
 	defer p.wg.Done()
 
-	slog.Info("worker started", "worker_id", id)
+	p.log.Info("worker started", "worker_id", id)
 
 	for {
 		select {
 		case <-ctx.Done():
-			slog.Info("worker stopped", "worker_id", id)
+			p.log.Info("worker stopped", "worker_id", id)
 			return
 		case eventID := <-p.jobs:
 			p.processEvent(ctx, id, eventID)
@@ -82,14 +84,14 @@ func simulateWork(ctx context.Context) error {
 		return ctx.Err()
 	case <-time.After(duration):
 	}
-	if rand.Float32() < 0.8 {
+	if rand.Float32() < 0.5 {
 		return errors.New("simulated processing failure")
 	}
 	return nil
 }
 
 func (p *WorkerPool) processEvent(ctx context.Context, workerID int, eventID string) {
-	log := slog.With("worker_id", workerID, "event_id", eventID)
+	log := p.log.With("worker_id", workerID, "event_id", eventID)
 	log.Info("processing event")
 
 	var err error

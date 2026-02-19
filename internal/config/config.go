@@ -1,6 +1,7 @@
 package config
 
 import (
+	"log/slog"
 	"os"
 	"strconv"
 	"time"
@@ -10,6 +11,7 @@ type Config struct {
 	DBUrl          string
 	WorkersNumber  int
 	RequestTimeout time.Duration
+	LogLevel       slog.Level
 }
 
 func Load() Config {
@@ -23,9 +25,15 @@ func Load() Config {
 		requestTimeoutS = 30
 	}
 
+	logLevel := slog.LevelInfo
+	if os.Getenv("LOG_LEVEL") == "debug" {
+		logLevel = slog.LevelDebug
+	}
+
 	return Config{
 		DBUrl:          os.Getenv("DB_URL"),
 		WorkersNumber:  workersNumber,
 		RequestTimeout: time.Duration(requestTimeoutS) * time.Second,
+		LogLevel:       logLevel,
 	}
 }

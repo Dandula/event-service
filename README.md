@@ -14,19 +14,41 @@ A service for ingesting and processing user activity events (login, purchase, pa
 ## Project Structure
 
 ```
-cmd/app/main.go                    — entrypoint
-internal/app/                      — application wiring (DI)
-internal/config/                   — configuration loading from environment variables
-internal/domain/                   — domain models (Event)
-internal/service/                  — business logic, repository interface, worker pool
-internal/repository/postgres/      — PostgreSQL repository implementation
-internal/transport/http/           — HTTP handlers, DTOs, middleware
-internal/db/                       — database connection and migration runner
-pkg/logger/                        — slog wrapper
-docs/swagger.yaml                  — OpenAPI 3.0 documentation
-docker/app/Dockerfile              — application Dockerfile
-compose.yaml                       — Docker Compose (app + db)
-migrations/                        — SQL migration files
+.
+├── cmd/
+│   └── app/
+│       └── main.go                 — entrypoint, graceful shutdown
+├── internal/
+│   ├── app/
+│   │   └── app.go                  — dependency wiring, server lifecycle
+│   ├── config/
+│   │   └── config.go               — environment variable loading
+│   ├── db/
+│   │   ├── db.go                   — pgxpool connection setup
+│   │   └── migrate.go              — migration runner (unused; runs via CLI)
+│   ├── domain/
+│   │   └── event.go                — Event entity and status enum
+│   ├── repository/
+│   │   └── postgres/
+│   │       └── event_repository.go — PostgreSQL implementation
+│   ├── service/
+│   │   ├── event_service.go        — business logic, repository/queue interfaces
+│   │   └── worker_pool.go          — background job processing with retries
+│   └── transport/
+│       └── http/
+│           ├── dto/                — request and response structs
+│           ├── handlers/           — Gin route handlers
+│           └── middleware.go       — logging, request ID, recovery, timeout
+├── pkg/
+│   └── logger/
+│       └── logger.go               — slog JSON logger factory
+├── docs/
+│   └── swagger.yaml                — OpenAPI 3.0 documentation
+├── docker/
+│   └── app/
+│       └── Dockerfile
+├── migrations/                     — SQL migration files
+└── compose.yaml                    — Docker Compose (app + PostgreSQL)
 ```
 
 ## Requirements
@@ -44,6 +66,7 @@ migrations/                        — SQL migration files
 # application
 APP_PORT=8080
 GIN_MODE=debug
+LOG_LEVEL=info
 DB_URL=postgres://app:secret@db:5432/app?sslmode=disable
 WORKERS_NUMBER=3
 REQUEST_TIMEOUT_S=30
@@ -108,6 +131,7 @@ go run cmd/app/main.go
 |--------------------------|-----------------------------------|----------|
 | `APP_PORT`               | HTTP server port                  | `8080`   |
 | `GIN_MODE`               | Gin mode (`debug` / `release`)    | `debug`  |
+| `LOG_LEVEL`              | Log level (`info` / `debug`)      | `info`   |
 | `DB_URL`                 | PostgreSQL connection DSN         | —        |
 | `WORKERS_NUMBER`         | Background worker pool size       | `3`      |
 | `REQUEST_TIMEOUT_S`      | Per-request context timeout (sec) | `30`     |
