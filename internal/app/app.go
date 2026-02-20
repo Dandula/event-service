@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"event-service/internal/config"
+	"event-service/internal/db"
 	"event-service/internal/repository/postgres"
 	"event-service/internal/service"
 	"event-service/internal/stats"
@@ -37,7 +38,8 @@ func New(config config.Config, addr string, dbPool *pgxpool.Pool) *App {
 	workerPool := worker.NewWorkerPool(config.WorkersNumber, statsStore, log)
 
 	// services
-	eventService := service.NewEventService(eventRepo, workerPool, log)
+	txManager := db.NewTxManager(dbPool)
+	eventService := service.NewEventService(eventRepo, txManager, workerPool, log)
 	workerPool.SetFinalizer(eventService)
 
 	// handlers

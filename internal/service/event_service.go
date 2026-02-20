@@ -11,8 +11,14 @@ type EventRepository interface {
 	CreateBatch(ctx context.Context, events []*domain.Event) error
 	GetByID(ctx context.Context, id string) (*domain.Event, error)
 	GetByUserID(ctx context.Context, userID string) ([]*domain.Event, error)
+	ClaimForProcessing(ctx context.Context, id string) (*domain.Event, error)
 	UpdateStatus(ctx context.Context, id string, status domain.EventStatus) error
 	Delete(ctx context.Context, id string) error
+}
+
+// TxManager runs fn inside a single DB transaction, rolling back on any error.
+type TxManager interface {
+	Do(ctx context.Context, fn func(ctx context.Context) error) error
 }
 
 type JobQueue interface {
@@ -20,13 +26,14 @@ type JobQueue interface {
 }
 
 type EventService struct {
-	repo  EventRepository
-	queue JobQueue
-	log   *slog.Logger
+	repo      EventRepository
+	queue     JobQueue
+	txManager TxManager
+	log       *slog.Logger
 }
 
-func NewEventService(repo EventRepository, queue JobQueue, log *slog.Logger) *EventService {
-	return &EventService{repo: repo, queue: queue, log: log}
+func NewEventService(repo EventRepository, txManager TxManager, queue JobQueue, log *slog.Logger) *EventService {
+	return &EventService{repo: repo, queue: queue, txManager: txManager, log: log}
 }
 
 func (s *EventService) Create(ctx context.Context, event *domain.Event) error {
@@ -41,19 +48,26 @@ func (s *EventService) GetByUserID(ctx context.Context, userID string) ([]*domai
 	return s.repo.GetByUserID(ctx, userID)
 }
 
+// MarkDone transitions an event from processing → done inside a transaction.
 func (s *EventService) MarkDone(ctx context.Context, id string) error {
-	return s.repo.UpdateStatus(ctx, id, domain.StatusDone)
+	return s.txManager.Do(ctx, func(ctx context.Context) error {
+		return s.repo.UpdateStatus(ctx, id, domain.StatusDone)
+	})
 }
 
+// Process atomically claims an event (new → processing) via a single
+// UPDATE...WHERE status='new' RETURNING, then enqueues it for background work.
+// If Enqueue fails, the status is manually reverted (the channel is not transactional).
 func (s *EventService) Process(ctx context.Context, id string) (*domain.Event, error) {
-	event, err := s.repo.GetByID(ctx, id)
-	if err != nil || event == nil {
-		return nil, err
-	}
+	var event *domain.Event
 
-	if err = s.repo.UpdateStatus(ctx, id, domain.StatusProcessing); err != nil {
-		s.log.Error("failed to update event status to processing", "event_id", id, "error", err)
-		return event, err
+	err := s.txManager.Do(ctx, func(ctx context.Context) error {
+		var err error
+		event, err = s.repo.ClaimForProcessing(ctx, id)
+		return err
+	})
+	if err != nil {
+		return nil, err
 	}
 
 	if err = s.queue.Enqueue(ctx, id); err != nil {
@@ -64,6 +78,5 @@ func (s *EventService) Process(ctx context.Context, id string) (*domain.Event, e
 		return event, err
 	}
 
-	event.Status = domain.StatusProcessing
 	return event, nil
 }

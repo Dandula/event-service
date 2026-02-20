@@ -2,6 +2,22 @@
 
 A service for ingesting and processing user activity events (login, purchase, page_view, download, subscription, etc.).
 
+## Table of Contents
+
+- [Tech Stack](#tech-stack)
+- [Project Structure](#project-structure)
+- [Requirements](#requirements)
+- [Running Locally](#running-locally)
+  - [Using Docker Compose](#using-docker-compose-recommended)
+  - [Without Docker](#without-docker-native)
+- [Environment Variables](#environment-variables)
+- [API](#api)
+  - [Create Event](#create-event)
+  - [Get Event by ID](#get-event-by-id)
+  - [List Events by User](#list-events-by-user)
+  - [Process Event](#process-event)
+  - [Get Stats](#get-stats)
+
 ## Tech Stack
 
 - **Go 1.26** — application language
@@ -25,6 +41,7 @@ A service for ingesting and processing user activity events (login, purchase, pa
 │   │   └── config.go               — environment variable loading
 │   ├── db/
 │   │   ├── db.go                   — pgxpool connection setup
+│   │   ├── tx_manager.go           — TxManager, Querier interface, tx-in-context helpers
 │   │   └── migrate.go              — migration runner (unused; runs via CLI)
 │   ├── domain/
 │   │   └── event.go                — Event entity and status enum

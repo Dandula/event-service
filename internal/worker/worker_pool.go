@@ -30,21 +30,21 @@ type EventStats interface {
 }
 
 type WPool struct {
+	numWorkers int
 	finalizer  EventFinalizer
 	stats      EventStats
 	log        *slog.Logger
 	jobs       chan string
-	numWorkers int
 	wg         sync.WaitGroup
 	cancel     context.CancelFunc
 }
 
 func NewWorkerPool(numWorkers int, stats EventStats, log *slog.Logger) *WPool {
 	return &WPool{
+		numWorkers: numWorkers,
 		stats:      stats,
 		log:        log,
 		jobs:       make(chan string, jobsBufferSize),
-		numWorkers: numWorkers,
 	}
 }
 
