@@ -41,6 +41,10 @@ func (s *EventService) GetByUserID(ctx context.Context, userID string) ([]*domai
 	return s.repo.GetByUserID(ctx, userID)
 }
 
+func (s *EventService) MarkDone(ctx context.Context, id string) error {
+	return s.repo.UpdateStatus(ctx, id, domain.StatusDone)
+}
+
 func (s *EventService) Process(ctx context.Context, id string) (*domain.Event, error) {
 	event, err := s.repo.GetByID(ctx, id)
 	if err != nil || event == nil {

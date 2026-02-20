@@ -1,9 +1,8 @@
-package service
+package worker
 
 import (
 	"context"
 	"errors"
-	"event-service/internal/domain"
 	"log/slog"
 	"math/rand/v2"
 	"sync"
@@ -16,8 +15,23 @@ const (
 	retryBaseDelay = 500 * time.Millisecond
 )
 
-type WorkerPool struct {
-	repo       EventRepository
+// EventFinalizer is called by the worker pool after successful processing
+// to finalize the event's state. Implemented by the service layer.
+type EventFinalizer interface {
+	MarkDone(ctx context.Context, eventID string) error
+}
+
+// EventStats records worker pool metrics. Implemented by the stats layer.
+type EventStats interface {
+	IncEnqueued()
+	IncProcessed()
+	IncFailed()
+	IncQueueFull()
+}
+
+type WPool struct {
+	finalizer  EventFinalizer
+	stats      EventStats
 	log        *slog.Logger
 	jobs       chan string
 	numWorkers int
@@ -25,16 +39,22 @@ type WorkerPool struct {
 	cancel     context.CancelFunc
 }
 
-func NewWorkerPool(repo EventRepository, numWorkers int, log *slog.Logger) *WorkerPool {
-	return &WorkerPool{
-		repo:       repo,
+func NewWorkerPool(numWorkers int, stats EventStats, log *slog.Logger) *WPool {
+	return &WPool{
+		stats:      stats,
 		log:        log,
 		jobs:       make(chan string, jobsBufferSize),
 		numWorkers: numWorkers,
 	}
 }
 
-func (p *WorkerPool) Start(ctx context.Context) {
+// SetFinalizer breaks the circular dependency: service → pool (JobQueue),
+// pool → service (EventFinalizer). Called in app wiring after both are constructed.
+func (p *WPool) SetFinalizer(f EventFinalizer) {
+	p.finalizer = f
+}
+
+func (p *WPool) Start(ctx context.Context) {
 	ctx, p.cancel = context.WithCancel(ctx)
 
 	for i := range p.numWorkers {
@@ -45,22 +65,24 @@ func (p *WorkerPool) Start(ctx context.Context) {
 	p.log.Info("worker pool started", "workers", p.numWorkers)
 }
 
-func (p *WorkerPool) Stop() {
+func (p *WPool) Stop() {
 	p.cancel()
 	p.wg.Wait()
 	p.log.Info("worker pool stopped")
 }
 
-func (p *WorkerPool) Enqueue(ctx context.Context, eventID string) error {
+func (p *WPool) Enqueue(ctx context.Context, eventID string) error {
 	select {
 	case p.jobs <- eventID:
+		p.stats.IncEnqueued()
 		return nil
 	default:
+		p.stats.IncQueueFull()
 		return errors.New("jobs queue is full")
 	}
 }
 
-func (p *WorkerPool) worker(ctx context.Context, id int) {
+func (p *WPool) worker(ctx context.Context, id int) {
 	defer p.wg.Done()
 
 	p.log.Info("worker started", "worker_id", id)
@@ -76,7 +98,7 @@ func (p *WorkerPool) worker(ctx context.Context, id int) {
 	}
 }
 
-// simulateWork mimics real processing: takes 500ms–1s and fails with 20% probability.
+// simulateWork mimics real processing: takes 500ms–1s and fails with 50% probability.
 func simulateWork(ctx context.Context) error {
 	duration := 500*time.Millisecond + time.Duration(rand.N(500))*time.Millisecond
 	select {
@@ -90,7 +112,7 @@ func simulateWork(ctx context.Context) error {
 	return nil
 }
 
-func (p *WorkerPool) processEvent(ctx context.Context, workerID int, eventID string) {
+func (p *WPool) processEvent(ctx context.Context, workerID int, eventID string) {
 	log := p.log.With("worker_id", workerID, "event_id", eventID)
 	log.Info("processing event")
 
@@ -118,12 +140,15 @@ func (p *WorkerPool) processEvent(ctx context.Context, workerID int, eventID str
 	}
 
 	if err != nil {
+		p.stats.IncFailed()
 		log.Error("event processing failed after retries", "error", err)
 		return
 	}
 
-	if err = p.repo.UpdateStatus(ctx, eventID, domain.StatusDone); err != nil {
-		log.Warn("status updating failed", "error", err)
+	if err = p.finalizer.MarkDone(ctx, eventID); err != nil {
+		log.Warn("failed to mark event as done", "error", err)
+	} else {
+		p.stats.IncProcessed()
 	}
 
 	log.Info("event processed successfully")

@@ -32,7 +32,10 @@ A service for ingesting and processing user activity events (login, purchase, pa
 │   │   └── postgres/
 │   │       └── event_repository.go — PostgreSQL implementation
 │   ├── service/
-│   │   ├── event_service.go        — business logic, repository/queue interfaces
+│   │   └── event_service.go        — business logic, all event state transitions
+│   ├── stats/
+│   │   └── stats.go                — in-memory atomic counters, Snapshot()
+│   ├── worker/
 │   │   └── worker_pool.go          — background job processing with retries
 │   └── transport/
 │       └── http/
@@ -146,6 +149,7 @@ go run cmd/app/main.go
 | Method | Path                  | Description                  |
 |--------|-----------------------|------------------------------|
 | GET    | `/health`             | Health check                 |
+| GET    | `/stats`              | Worker pool statistics       |
 | POST   | `/events`             | Create event                 |
 | GET    | `/events?user_id=`    | List events by user          |
 | GET    | `/events/:id`         | Get event by ID              |
@@ -206,3 +210,33 @@ Response (`202 Accepted`):
   "created_at": "2026-02-16T12:00:00Z"
 }
 ```
+
+### Get Stats
+
+Returns in-memory worker pool counters accumulated since service start. No middleware is applied (same as `/health`).
+
+```bash
+curl http://localhost:8080/stats
+```
+
+Response (`200 OK`):
+
+```json
+{
+  "events_enqueued": 42,
+  "events_processed": 38,
+  "events_failed": 3,
+  "queue_full_errors": 1,
+  "uptime_seconds": 3600.5,
+  "collected_at": "2026-02-19T12:00:00Z"
+}
+```
+
+| Field               | Description                                             |
+|---------------------|---------------------------------------------------------|
+| `events_enqueued`   | Events successfully placed in the worker queue          |
+| `events_processed`  | Events processed and marked `done` in the DB            |
+| `events_failed`     | Events that exhausted all retry attempts                |
+| `queue_full_errors` | Times `Enqueue` was rejected because the queue was full |
+| `uptime_seconds`    | Seconds elapsed since the service started               |
+| `collected_at`      | Timestamp when the snapshot was taken                   |

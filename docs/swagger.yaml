@@ -32,6 +32,21 @@ paths:
                     type: string
                     example: ok
 
+  /stats:
+    get:
+      tags:
+        - Stats
+      summary: Worker pool statistics
+      description: Returns in-memory counters for worker pool activity since service start
+      operationId: getStats
+      responses:
+        "200":
+          description: Current stats snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatsResponse"
+
   /events:
     post:
       tags:
@@ -239,6 +254,36 @@ components:
           nullable: true
           description: Timestamp when the event was processed (null if not yet processed)
           example: null
+
+    StatsResponse:
+      type: object
+      properties:
+        events_enqueued:
+          type: integer
+          description: Total events successfully enqueued for processing
+          example: 42
+        events_processed:
+          type: integer
+          description: Total events successfully processed and marked done
+          example: 38
+        events_failed:
+          type: integer
+          description: Total events that exhausted all retry attempts
+          example: 3
+        queue_full_errors:
+          type: integer
+          description: Total times Enqueue was rejected because the queue was full
+          example: 1
+        uptime_seconds:
+          type: number
+          format: double
+          description: Seconds since the service started
+          example: 3600.5
+        collected_at:
+          type: string
+          format: date-time
+          description: Timestamp when the snapshot was taken
+          example: "2026-02-19T12:00:00Z"
 
     ErrorResponse:
       type: object

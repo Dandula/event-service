@@ -5,8 +5,10 @@ import (
 	"event-service/internal/config"
 	"event-service/internal/repository/postgres"
 	"event-service/internal/service"
+	"event-service/internal/stats"
 	transporthttp "event-service/internal/transport/http"
 	"event-service/internal/transport/http/handlers"
+	"event-service/internal/worker"
 	"event-service/pkg/logger"
 	"log/slog"
 	"net/http"
@@ -17,7 +19,7 @@ import (
 
 type App struct {
 	server     *http.Server
-	workerPool *service.WorkerPool
+	workerPool *worker.WPool
 	log        *slog.Logger
 }
 
@@ -28,21 +30,27 @@ func New(config config.Config, addr string, dbPool *pgxpool.Pool) *App {
 	// repos
 	eventRepo := postgres.NewEventRepository(dbPool)
 
+	// stats
+	statsStore := stats.New()
+
 	// workers
-	workerPool := service.NewWorkerPool(eventRepo, config.WorkersNumber, log)
+	workerPool := worker.NewWorkerPool(config.WorkersNumber, statsStore, log)
 
 	// services
 	eventService := service.NewEventService(eventRepo, workerPool, log)
+	workerPool.SetFinalizer(eventService)
 
 	// handlers
 	healthHandler := handlers.NewHealthHandler()
 	eventHandler := handlers.NewEventHandler(eventService, log)
+	statsHandler := handlers.NewStatsHandler(statsStore)
 
 	// router
 	router := gin.New()
 
-	// /health is registered without logging middleware to avoid noise from frequent health checks
+	// /health and /stats are registered without middleware to avoid log noise
 	healthHandler.Register(router)
+	statsHandler.Register(router)
 
 	api := router.Group("/")
 	api.Use(transporthttp.CommonMiddleware(log, config.RequestTimeout)...)
