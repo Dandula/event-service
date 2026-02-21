@@ -10,6 +10,7 @@ A service for ingesting and processing user activity events (login, purchase, pa
 - [Running Locally](#running-locally)
   - [Using Docker Compose](#using-docker-compose-recommended)
   - [Without Docker](#without-docker-native)
+- [Testing](#testing)
 - [Environment Variables](#environment-variables)
 - [API](#api)
   - [Create Event](#create-event)
@@ -25,6 +26,7 @@ A service for ingesting and processing user activity events (login, purchase, pa
 - **PostgreSQL 18** — event storage
 - **pgx/v5** — PostgreSQL driver
 - **golang-migrate** — database migrations
+- **testify** — test assertions
 - **Docker Compose** — local environment
 
 ## Project Structure
@@ -68,6 +70,7 @@ A service for ingesting and processing user activity events (login, purchase, pa
 │   └── app/
 │       └── Dockerfile
 ├── migrations/                     — SQL migration files
+├── Makefile
 └── compose.yaml                    — Docker Compose (app + PostgreSQL)
 ```
 
@@ -103,7 +106,7 @@ EXTERNAL_POSTGRES_PORT=5432
 2. Start the services:
 
 ```bash
-docker compose up --build
+make up
 ```
 
 The application will be available at `http://localhost:8080`.
@@ -118,7 +121,7 @@ curl http://localhost:8080/health
 4. Stop the services:
 
 ```bash
-docker compose down
+make down
 ```
 
 To also remove the database volume:
@@ -144,6 +147,20 @@ DB_URL=postgres://app:secret@localhost:5432/app?sslmode=disable
 ```bash
 go run cmd/app/main.go
 ```
+
+## Testing
+
+All test commands require the Docker Compose stack to be running (`make up`).
+
+```bash
+make test              # unit + integration tests
+make test-unit         # unit tests only (no DB required)
+make test-integration  # integration tests against the db service
+```
+
+Unit tests cover the service, worker pool, stats, and HTTP handlers using in-memory mocks.
+
+Integration tests (`internal/repository/postgres`) spin up a dedicated `testdb` database on the running PostgreSQL instance, apply migrations, and tear down on every run for a clean state.
 
 ## Environment Variables
 

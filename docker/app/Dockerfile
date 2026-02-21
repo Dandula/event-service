@@ -2,7 +2,7 @@
 FROM golang:1.26.0-alpine
 
 # Ставим curl (и заодно корневые сертификаты, чтобы curl ходил по https)
-RUN apk add --no-cache curl ca-certificates
+RUN apk add --no-cache curl ca-certificates gcc musl-dev
 
 # Установить migrate CLI для PostgreSQL
 RUN go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@latest
