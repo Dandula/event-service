@@ -1,26 +1,44 @@
-# Используем готовый образ Golang версии 1.26.0 как основу для нашего контейнера
-FROM golang:1.26.0-alpine
+# ── Base: shared Go toolchain + system deps ───────────────────────────────────
+# CGO-enabled so unit/integration tests with -race work in dev/CI
+FROM golang:1.26.0-alpine AS base
 
-# Ставим curl (и заодно корневые сертификаты, чтобы curl ходил по https)
-RUN apk add --no-cache curl ca-certificates gcc musl-dev
+RUN apk add --no-cache ca-certificates gcc musl-dev
 
-# Установить migrate CLI для PostgreSQL
+# Install migrate CLI (used by `make migrate` inside the container)
 RUN go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@latest
 
-# Копируем все файлы из текущей директории (вашего проекта) в корневую директорию контейнера
-COPY . /app
-
-# Устанавливаем рабочую директорию в корень контейнера
 WORKDIR /app
 
-# Собираем ваш Go-проект (компилируем) с помощью команды go build и файлом main.go
-RUN go build ./cmd/app/main.go
+# ── Dev: thin wrapper around base ─────────────────────────────────────────────
+# Source code is bind-mounted by compose.yaml; nothing to copy here.
+# `make run`, `make test`, `make migrate` all exec into this container.
+FROM base AS dev
+CMD ["tail", "-f", "/dev/null"]
 
-# Указываем команду, которая будет выполняться при запуске контейнера
-CMD ["./main"]
+# ── Builder: compile static binary for production ─────────────────────────────
+FROM base AS builder
 
-# Получаем аргумент APP_PORT, содержащий порт, на котором приложение будет принимать сетевые запросы
+COPY . .
+
+# CGO_ENABLED=0 → fully static binary, no libc dependency at runtime
+RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /bin/event-service ./cmd/app/main.go
+
+# ── Production: minimal runtime image ─────────────────────────────────────────
+FROM alpine:3.21 AS prod
+
+RUN apk add --no-cache ca-certificates
+
+# Copy migrate CLI (needed if the prod entrypoint/compose runs migrations)
+COPY --from=builder /go/bin/migrate /usr/local/bin/migrate
+
+COPY --from=builder /bin/event-service /usr/local/bin/event-service
+
+# Migrations are applied at deploy time, not baked into the binary
+COPY --from=builder /app/migrations /app/migrations
+
+WORKDIR /app
+
 ARG APP_PORT=8080
-
-# Открываем порт APP_PORT, чтобы контейнер мог принимать входящие сетевые запросы на этом порту
 EXPOSE ${APP_PORT}
+
+CMD ["/usr/local/bin/event-service"]

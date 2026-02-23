@@ -68,7 +68,7 @@ A service for ingesting and processing user activity events (login, purchase, pa
 │   └── swagger.yaml                — OpenAPI 3.0 documentation
 ├── docker/
 │   └── app/
-│       └── Dockerfile
+│       └── Dockerfile              — multi-stage: base/dev (local) + builder/prod (production)
 ├── migrations/                     — SQL migration files
 ├── Makefile
 └── compose.yaml                    — Docker Compose (app + PostgreSQL)
@@ -129,6 +129,14 @@ To also remove the database volume:
 ```bash
 docker compose down -v
 ```
+
+### Building for Production
+
+```bash
+docker build --target prod -t event-service:latest .
+```
+
+The `prod` target is a minimal Alpine image containing only the compiled binary, the migrate CLI, and the `migrations/` directory. The Go toolchain and source code are not included.
 
 ### Without Docker (native)
 
