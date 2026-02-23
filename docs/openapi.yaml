@@ -18,7 +18,7 @@ paths:
       tags:
         - Health
       summary: Health check
-      description: Returns the health status of the service
+      description: Returns the health status of the service and its DB connectivity
       operationId: healthCheck
       responses:
         "200":
@@ -31,6 +31,52 @@ paths:
                   status:
                     type: string
                     example: ok
+                  db:
+                    type: string
+                    example: ok
+        "503":
+          description: Service is degraded (DB unreachable)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: degraded
+                  db:
+                    type: string
+                    example: "dial tcp: connection refused"
+
+  /metrics:
+    get:
+      tags:
+        - Observability
+      summary: Prometheus metrics
+      description: Exposes runtime, HTTP, worker pool, and DB pool metrics in Prometheus text format
+      operationId: getMetrics
+      responses:
+        "200":
+          description: Prometheus metrics in text format
+          content:
+            text/plain:
+              schema:
+                type: string
+
+  /openapi.yaml:
+    get:
+      tags:
+        - Observability
+      summary: OpenAPI spec
+      description: Returns the raw OpenAPI 3.0 specification (only available when SWAGGER_ENABLED=true)
+      operationId: getSpec
+      responses:
+        "200":
+          description: OpenAPI 3.0 YAML spec
+          content:
+            application/yaml:
+              schema:
+                type: string
 
   /stats:
     get:
@@ -73,6 +119,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         "500":
           description: Internal server error
           content:
@@ -110,6 +158,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         "500":
           description: Internal server error
           content:
@@ -146,6 +196,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         "500":
           description: Internal server error (e.g. job queue is full)
           content:
@@ -182,6 +234,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         "500":
           description: Internal server error
           content:
@@ -190,6 +244,16 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
 
 components:
+  responses:
+    TooManyRequests:
+      description: Per-IP rate limit exceeded
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error: "rate limit exceeded"
+
   schemas:
     CreateEventRequest:
       type: object

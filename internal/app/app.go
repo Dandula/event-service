@@ -2,8 +2,10 @@ package app
 
 import (
 	"context"
+	"event-service/docs"
 	"event-service/internal/config"
 	"event-service/internal/db"
+	"event-service/internal/metrics"
 	"event-service/internal/repository/postgres"
 	"event-service/internal/service"
 	"event-service/internal/stats"
@@ -16,6 +18,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
+	swaggerFiles "github.com/swaggo/files"
+	ginSwagger "github.com/swaggo/gin-swagger"
 )
 
 type App struct {
@@ -42,20 +47,40 @@ func New(config config.Config, addr string, dbPool *pgxpool.Pool) *App {
 	eventService := service.NewEventService(eventRepo, txManager, workerPool, log)
 	workerPool.SetFinalizer(eventService)
 
+	// prometheus
+	metrics.MustRegister(statsStore, dbPool)
+
 	// handlers
-	healthHandler := handlers.NewHealthHandler()
+	healthHandler := handlers.NewHealthHandler(dbPool)
 	eventHandler := handlers.NewEventHandler(eventService, log)
 	statsHandler := handlers.NewStatsHandler(statsStore)
 
 	// router
 	router := gin.New()
 
-	// /health and /stats are registered without middleware to avoid log noise
+	// Prometheus middleware tracks all routes (applied globally before route registration)
+	router.Use(transporthttp.PrometheusMiddleware())
+
+	// /health, /stats, /metrics, /swagger are registered without the common middleware chain
 	healthHandler.Register(router)
 	statsHandler.Register(router)
+	router.GET("/metrics", gin.WrapH(promhttp.Handler()))
+	if config.SwaggerEnabled {
+		router.GET("/openapi.yaml", func(c *gin.Context) {
+			c.Data(http.StatusOK, "application/yaml; charset=utf-8", docs.SwaggerYAML)
+		})
+		swaggerHandler := ginSwagger.WrapHandler(swaggerFiles.Handler, ginSwagger.URL("/openapi.yaml"))
+		router.GET("/swagger/*any", func(c *gin.Context) {
+			if c.Param("any") == "/" {
+				c.Redirect(http.StatusMovedPermanently, "/swagger/index.html")
+				return
+			}
+			swaggerHandler(c)
+		})
+	}
 
 	api := router.Group("/")
-	api.Use(transporthttp.CommonMiddleware(log, config.RequestTimeout)...)
+	api.Use(transporthttp.CommonMiddleware(log, config.RequestTimeout, config.RateLimitRPS, config.RateLimitBurst)...)
 	eventHandler.Register(api)
 
 	return &App{

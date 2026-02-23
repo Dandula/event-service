@@ -11,7 +11,8 @@ WORKDIR /app
 
 # ── Dev: thin wrapper around base ─────────────────────────────────────────────
 # Source code is bind-mounted by compose.yaml; nothing to copy here.
-# `make run`, `make test`, `make migrate` all exec into this container.
+# Container stays alive via tail; the app is started explicitly with `make run`
+# (docker compose exec app go run ./cmd/app/main.go) in the foreground.
 FROM base AS dev
 CMD ["tail", "-f", "/dev/null"]
 

@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -28,9 +29,13 @@ func setupStatsRouter(provider StatsProvider) *gin.Engine {
 	return r
 }
 
-func setupHealthRouter() *gin.Engine {
+type mockPinger struct{ err error }
+
+func (m *mockPinger) Ping(_ context.Context) error { return m.err }
+
+func setupHealthRouter(p Pinger) *gin.Engine {
 	r := gin.New()
-	NewHealthHandler().Register(r)
+	NewHealthHandler(p).Register(r)
 	return r
 }
 
@@ -82,12 +87,22 @@ func TestGetStats_ZeroValues(t *testing.T) {
 }
 
 func TestHealth_ReturnsOK(t *testing.T) {
-	r := setupHealthRouter()
+	r := setupHealthRouter(&mockPinger{})
 
 	req := httptest.NewRequest(http.MethodGet, "/health", nil)
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)
 
 	assert.Equal(t, http.StatusOK, w.Code)
-	assert.JSONEq(t, `{"status":"ok"}`, w.Body.String())
+	assert.JSONEq(t, `{"status":"ok","db":"ok"}`, w.Body.String())
+}
+
+func TestHealth_DBDown_Returns503(t *testing.T) {
+	r := setupHealthRouter(&mockPinger{err: context.DeadlineExceeded})
+
+	req := httptest.NewRequest(http.MethodGet, "/health", nil)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusServiceUnavailable, w.Code)
 }

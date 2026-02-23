@@ -164,14 +164,14 @@ func TestTimeoutMiddleware_ContextCancelledAfterTimeout(t *testing.T) {
 
 // --- CommonMiddleware ---
 
-func TestCommonMiddleware_ReturnsSliceOfFour(t *testing.T) {
-	mw := CommonMiddleware(discardLogger(), 30*time.Second)
-	assert.Len(t, mw, 4)
+func TestCommonMiddleware_ReturnsSliceOfFive(t *testing.T) {
+	mw := CommonMiddleware(discardLogger(), 30*time.Second, 100, 20)
+	assert.Len(t, mw, 5)
 }
 
 func TestCommonMiddleware_SetsRequestIDHeader(t *testing.T) {
 	r := gin.New()
-	r.Use(CommonMiddleware(discardLogger(), 30*time.Second)...)
+	r.Use(CommonMiddleware(discardLogger(), 30*time.Second, 100, 20)...)
 	r.GET("/", stubHandler(http.StatusOK, "ok"))
 
 	req := httptest.NewRequest(http.MethodGet, "/", nil)

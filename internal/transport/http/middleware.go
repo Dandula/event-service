@@ -2,13 +2,17 @@ package http
 
 import (
 	"context"
+	"event-service/internal/metrics"
 	"log/slog"
 	"net/http"
 	"runtime/debug"
+	"strconv"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"golang.org/x/time/rate"
 )
 
 const RequestIDKey = "request_id"
@@ -84,16 +88,62 @@ func TimeoutMiddleware(timeout time.Duration) gin.HandlerFunc {
 	}
 }
 
+// PrometheusMiddleware records HTTP request duration and total count using
+// the route template from c.FullPath() to avoid high-cardinality label values.
+func PrometheusMiddleware() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		start := time.Now()
+		c.Next()
+
+		path := c.FullPath()
+		if path == "" {
+			path = "unknown"
+		}
+		status := strconv.Itoa(c.Writer.Status())
+		duration := time.Since(start).Seconds()
+
+		metrics.HTTPRequestDuration.WithLabelValues(c.Request.Method, path, status).Observe(duration)
+		metrics.HTTPRequestsTotal.WithLabelValues(c.Request.Method, path, status).Inc()
+	}
+}
+
+// RateLimitMiddleware limits each client IP to rps requests per second with
+// the given burst size. Excess requests receive 429 Too Many Requests.
+func RateLimitMiddleware(rps float64, burst int) gin.HandlerFunc {
+	var mu sync.Mutex
+	limiters := make(map[string]*rate.Limiter)
+
+	getLimiter := func(ip string) *rate.Limiter {
+		mu.Lock()
+		defer mu.Unlock()
+		l, ok := limiters[ip]
+		if !ok {
+			l = rate.NewLimiter(rate.Limit(rps), burst)
+			limiters[ip] = l
+		}
+		return l
+	}
+
+	return func(c *gin.Context) {
+		if !getLimiter(c.ClientIP()).Allow() {
+			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{"error": "rate limit exceeded"})
+			return
+		}
+		c.Next()
+	}
+}
+
 // CommonMiddleware returns the standard middleware chain:
 //
-//	LoggingMiddleware → RequestIDMiddleware → RecoveryMiddleware → TimeoutMiddleware
+//	LoggingMiddleware → RequestIDMiddleware → RecoveryMiddleware → TimeoutMiddleware → RateLimitMiddleware
 //
 // Logging is outermost so it measures total request time and can read the final status.
-func CommonMiddleware(logger *slog.Logger, timeout time.Duration) []gin.HandlerFunc {
+func CommonMiddleware(logger *slog.Logger, timeout time.Duration, rateLimitRPS float64, rateLimitBurst int) []gin.HandlerFunc {
 	return []gin.HandlerFunc{
 		LoggingMiddleware(logger),
 		RequestIDMiddleware(),
 		RecoveryMiddleware(logger),
 		TimeoutMiddleware(timeout),
+		RateLimitMiddleware(rateLimitRPS, rateLimitBurst),
 	}
 }

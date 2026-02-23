@@ -1,0 +1,10 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: event-service
+    # Must match APP_PORT (default 8080); service name matches compose service
+    static_configs:
+      - targets:
+          - app:8080
